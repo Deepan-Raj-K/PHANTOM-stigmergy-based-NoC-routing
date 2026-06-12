@@ -1,0 +1,18 @@
+# Ignore everything outside design/
+/*
+!.gitignore
+!/design/
+
+# Modelsim generated
+work/
+transcript
+modelsim.ini
+*.wlf
+wlft*
+
+# Backups
+* - Copy.*
+* - Copy (1).*
+
+# Redundant zip
+Final_codes.zip

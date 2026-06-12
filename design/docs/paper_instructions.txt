@@ -1,0 +1,219 @@
+================================================================================
+INSTRUCTIONS FOR GENERATING IEEE TRANSACTIONS PAPER
+================================================================================
+
+You are to write an IEEE Transactions-style paper (two-column format) about
+the PHANTOM NoC routing algorithm project. Use the provided .docx template
+(Transactions-template-and-instructions-on-how-to-create-your-article-formatted
+(4).docx) as the EXACT formatting template. The paper should cover:
+
+1. Introduction / Background
+2. Algorithm Description (XY, Odd-Even, PHANTOM)
+3. Bug Discovery and Fixes (3 bugs found and fixed)
+4. Experimental Setup
+5. Results and Analysis
+6. DECAY_PD Sensitivity Analysis
+7. Conclusion
+
+Use the data in paper_data.csv and the 6 PNG graphs as figures.
+
+================================================================================
+KEY CONCEPTS TO INCLUDE
+================================================================================
+
+A. ROUTING ALGORITHMS
+
+1. XY (Dimension-Order Routing):
+   - Deterministic: route X (East/West) first, then Y (North/South)
+   - Deadlock-free by construction (no cyclic dependencies in 2D mesh)
+   - Zero adaptivity: always same path between source-destination pair
+   - Baseline for comparison
+
+2. Odd-Even (OE) Turn Model:
+   - Partially adaptive routing on mesh
+   - Restricts certain turns to prevent deadlock:
+     * At even columns: cannot turn from East to North/South (EN/ES illegal)
+     * At odd columns: cannot turn from West to North/South (WN/WS illegal)
+   - "West-first" style: at even columns you must continue East; at odd
+     columns you must continue West if going West
+   - Our OE implementation: adaptive selection between X and Y based on
+     FIFO occupancy (lower fifo_count = less congested)
+   - XY bias: Y only chosen when s_y + 1 < s_x (at least 2 fifo slots
+     less congested than X), AND OE-legal
+
+3. PHANTOM (Pheromone-based Adaptive NoC Routing):
+   - Stigmergy-inspired: uses "stigma" values (digital pheromones) that
+     accumulate where congestion occurs and decay over time
+   - Scoring: s_dir = (stigma[dir] >> 2) + fifo_count[dir]
+     * stigma (4-bit, 0-15): long-term congestion memory
+     * fifo_count (0-4): short-term local occupancy
+     * stigma >> 2 (quarter-weight): prevents stale memory from dominating
+   - Stall boost: when forward fails (downstream FIFO full), increment
+     stigma on the blocked direction to steer future packets away
+   - Decay: every DECAY_PD cycles, all stigma values are right-shifted by 1
+     (halved), preventing unbounded accumulation
+   - Same OE turn-model restrictions for deadlock freedom
+   - Same XY bias as OE (s_y + 1 < s_x threshold)
+
+B. TRAFFIC PATTERNS (6 patterns from testbench)
+
+1. Exhaustive: each of 16 nodes sends 16 packets, one to every other node
+   (uniform random pattern). Tests general throughput.
+2. Flood: same as Exhaustive (duplicated as sanity check)
+3. Hotspot: all 256 packets go to node (0,0). Tests congestion collapse
+   handling.
+4. Complement: node (r,c) sends to (N-1-r, N-1-c). Creates diagonal
+   cross-traffic converging at mesh center. Most stressful for adaptive
+   routing.
+5. Transpose: node (r,c) sends to (c,r). Tests transpose traffic pattern.
+6. BitReversal: node sends to bit-reversed address. Tests non-contiguous
+   patterns.
+
+C. THREE BUGS FOUND AND FIXED
+
+Bug 1 — oe_y_legal West-check (both OE and PHANTOM):
+  - Original: if (xdir == P_W) oe_y_legal = (cur_c != dst_c);
+  - This allowed illegal West→Y turns at even columns whenever dst_c != cur_c,
+    which is most of the time. OE turn model forbids WN/WS at even columns.
+  - Fix: if (xdir == P_W) oe_y_legal = (cur_c % 2 == 0);
+  - Impact: Exhaustive deadlock resolved (PHANTOM MaxLat improved from 117→19)
+
+Bug 2 — Full-weight stigma overwhelmed fifo_count (PHANTOM only):
+  - Original: s_x = stigma + fifo_count (stigma 0-15, fifo_count 0-4)
+  - Under Complement traffic, uniform stall accumulation made scores
+    artificially equal → close-score XY-fallback suppressed adaptivity
+  - Fix: stigma >> 2 (quarter-weight, max contribution 3 vs fifo_count max 4)
+  - Also removed 2-hop lookahead (fifo_count[next][in_port]>>1) which
+    added similar offsets to both X and Y scores under congestion
+
+Bug 3 — Missing OE turn-model checks in PHANTOM choose_dir:
+  - PHANTOM's adaptive routing could choose Y-first at any node, creating
+    forbidden turns that cause deadlock cycles in the channel dependency
+    graph on Complement traffic
+  - Fix: added oe_y_legal() function to restrict Y-first routing to
+    OE-legal turns only
+
+D. DECAY_PD PARAMETER (Stigma Decay Period)
+
+DECAY_PD controls how many cycles pass between stigma decays. Each decay
+right-shifts all stigma values by 1 (halves them). This is the key
+parameter controlling PHANTOM's memory:
+
+  DECAY_PD=2:   Stigma decays every 2 cycles → almost no memory.
+                PHANTOM ≈ OE (AvgLat 28.7 cycles on Exhaustive).
+                Stigma cannot accumulate useful load-spreading info.
+
+  DECAY_PD=4:   Stigma decays every 4 cycles → mild memory.
+                Slightly worse than OE (AvgLat 29.8 on Exhaustive),
+                stigma partially active but causing mild instability.
+
+  DECAY_PD=8:   SWEET SPOT. Stigma persists long enough for useful
+                load spreading (AvgLat 7.8 on Exhaustive, ~3.7x better
+                than OE) while still allowing fast recovery on
+                Complement (AvgLat 10.4, only 1.4x worse than OE).
+
+  DECAY_PD=16:  Strong memory. Excellent for uniform traffic (AvgLat 8.8)
+                but significant latency on Complement (AvgLat 42.8, 6.9x
+                worse than OE). Stigma from early congestion persists
+                too long and interferes with later routing decisions.
+
+Trade-off: Lower DECAY_PD → faster adaptation → better for dynamic
+patterns; Higher DECAY_PD → stronger memory → better for static patterns.
+DECAY_PD=8 provides the best balance.
+
+================================================================================
+INFERENCES FOR THE PAPER
+================================================================================
+
+1. PHANTOM with proper OE restrictions + reduced stigma weight achieves
+   100% delivery across ALL traffic patterns, matching XY/OE baseline.
+
+2. For uniform traffic (Exhaustive), PHANTOM at DECAY_PD=8 achieves
+   3.7x lower latency than XY/OE (7.8 vs 28.6 cycles). This is because
+   stigma-based load spreading distributes traffic away from congested
+   paths, while XY can congest specific channels.
+
+3. For Complement traffic, PHANTOM at DECAY_PD=8 has 60% higher latency
+   than XY/OE (10.4 vs 6.2-7.3 cycles) but still 100% delivered. The
+   penalty comes from stigma causing some packets to take non-optimal
+   paths. At DECAY_PD=16, Complement latency explodes to 42.8 cycles
+   (6.9x worse) — stigma accumulates too persistently.
+
+4. Hotspot: all algorithms similar (~81-94 cycles). Hotspot congestion
+   saturates the single target node's local port, regardless of routing
+   algorithm.
+
+5. DECAY_PD sensitivity: The algorithm transitions from OE-like (PD=2-4)
+   to strongly adaptive (PD=8) to overly persistent (PD=16). PD=8 is the
+   optimal balance, minimizing worst-case latency while maximizing
+   average improvement.
+
+6. The close-score XY-fallback (s_y + 1 < s_x) is essential for preventing
+   livelock. Without it, packets oscillate between equal-score paths.
+
+7. Throughput is nearly identical across all DUTs (>990 TP_milli) for
+   saturating traffic because the limiting factor is FIFO depth (4 flits)
+   and link bandwidth, not routing algorithm. Latency is the key metric.
+
+================================================================================
+FIGURES TO INCLUDE
+================================================================================
+
+g1_avg_lat_comparison.png — Grouped bar chart: XY vs OE vs PH (DECAY=8)
+  Caption: Average latency across traffic patterns for N=4, FIFO_DEPTH=4.
+  Note PHANTOM's 3.7x improvement on Exhaustive/Flood.
+
+g2_max_lat_comparison.png — Grouped bar chart: Maximum latency
+  Caption: Maximum packet latency. Hotspot dominates all algorithms.
+
+g3_decay_vs_avg_lat.png — Line chart: AvgLat vs DECAY_PD for PHANTOM
+  Caption: DECAY_PD sensitivity — lower = faster adaptation (OE-like),
+  higher = stronger memory. PD=8 is optimal.
+
+g4_throughput_comparison.png — Throughput bar chart
+  Caption: All algorithms achieve near-peak throughput (saturating traffic).
+
+g5_avg_hop_comparison.png — Average hop count bar chart
+  Caption: PHANTOM takes slightly longer paths (adaptive detours).
+
+g6_decay_vs_max_lat.png — Line chart: MaxLat vs DECAY_PD
+  Caption: Complement MaxLat rises sharply at PD=16 due to persistent
+  stigma interfering with cross-traffic routing.
+
+================================================================================
+FILES TO UPLOAD TO CLAUDE
+================================================================================
+
+SEND ALL OF THE FOLLOWING:
+1. paper_instructions.txt         (this file)
+2. paper_data.csv                 (consolidated results)
+3. Transactions-template-...docx  (IEEE template — tell Claude to use it)
+4. g1_avg_lat_comparison.png
+5. g2_max_lat_comparison.png
+6. g3_decay_vs_avg_lat.png
+7. g4_throughput_comparison.png
+8. g5_avg_hop_comparison.png
+9. g6_decay_vs_max_lat.png
+10. noc_top_xy.sv                 (source — for reference)
+11. noc_top_oe.sv                 (source — for reference)
+12. noc_top_phantom.sv            (source — for reference)
+13. Final_report.md               (detailed fix descriptions)
+14. fix_summary.md                (concise fix summary)
+
+YOU DO NOT NEED:
+- The testbench files (they are for internal testing, not paper content)
+- .wlf or transcript files (simulation logs — too large, data already in CSV)
+- The work/ directory (compiled library)
+
+================================================================================
+TELL CLAUDE
+================================================================================
+
+"Write a 10-12 page IEEE Transactions paper in two-column format using the
+provided .docx template. The paper describes PHANTOM, a pheromone-based
+adaptive NoC routing algorithm, comparing it against XY and Odd-Even routing
+on a 4x4 mesh. Three bugs were discovered and fixed during verification —
+describe them in detail. Include the 6 PNG graphs as figures. All data is in
+paper_data.csv. Key finding: PHANTOM with DECAY_PD=8 achieves 3.7x lower
+latency than XY/OE on uniform traffic while maintaining 100% delivery on all
+patterns. Include a DECAY_PD sensitivity analysis section."

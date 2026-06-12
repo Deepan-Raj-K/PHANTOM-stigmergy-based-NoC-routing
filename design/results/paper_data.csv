@@ -1,0 +1,41 @@
+# PHANTOM NoC — IEEE Paper Dataset
+# All simulations: N=4, FIFO_DEPTH=4, STIG_W=4, tb_mesh_quick (256 packets per pattern)
+# PHANTOM scoring: (stigma >> 2) + fifo_count, no 2-hop lookahead, OE Y-legal fixed
+#
+# DUT, DECAY_PD, Pattern, Sent, Rcvd, Deliv%, TotCyc, TP_milli, AvgLat_cycles, MaxLat_cycles, AvgHop
+XY, -, Exhaustive, 256, 256, 100, 759, 996, 8.9, 25, 2.9
+XY, -, Flood, 256, 256, 100, 759, 996, 8.9, 25, 2.9
+XY, -, Hotspot, 256, 256, 100, 759, 996, 81.1, 747, 1.3
+XY, -, Complement, 256, 256, 100, 763, 990, 7.3, 33, 2.1
+XY, -, Transpose, 256, 256, 100, 759, 996, 7.9, 29, 1.9
+XY, -, BitReversal, 256, 256, 100, 759, 996, 15.6, 29, 3.9
+OE, -, Exhaustive, 256, 256, 100, 759, 996, 28.6, 84, 1.7
+OE, -, Flood, 256, 256, 100, 759, 996, 28.6, 84, 1.7
+OE, -, Hotspot, 256, 256, 100, 759, 996, 81.1, 747, 1.3
+OE, -, Complement, 256, 256, 100, 763, 990, 6.2, 27, 2.0
+OE, -, Transpose, 256, 256, 100, 759, 996, 7.9, 29, 1.9
+OE, -, BitReversal, 256, 256, 100, 759, 996, 15.6, 29, 3.9
+PH, 2, Exhaustive, 256, 256, 100, 759, 996, 28.7, 84, 1.7
+PH, 2, Flood, 256, 256, 100, 759, 996, 28.7, 84, 1.7
+PH, 2, Hotspot, 256, 256, 100, 759, 996, 81.1, 747, 1.3
+PH, 2, Complement, 256, 256, 100, 763, 990, 6.3, 32, 2.1
+PH, 2, Transpose, 256, 256, 100, 759, 996, 7.9, 29, 1.9
+PH, 2, BitReversal, 256, 256, 100, 759, 996, 15.6, 29, 3.9
+PH, 4, Exhaustive, 256, 256, 100, 759, 996, 29.8, 89, 2.4
+PH, 4, Flood, 256, 256, 100, 759, 996, 29.8, 89, 2.4
+PH, 4, Hotspot, 256, 256, 100, 759, 996, 94.5, 741, 1.4
+PH, 4, Complement, 256, 256, 100, 763, 990, 14.5, 34, 4.0
+PH, 4, Transpose, 256, 256, 100, 759, 996, 7.9, 29, 1.9
+PH, 4, BitReversal, 256, 256, 100, 759, 996, 20.8, 35, 4.3
+PH, 8, Exhaustive, 256, 256, 100, 759, 996, 7.8, 23, 2.9
+PH, 8, Flood, 256, 256, 100, 759, 996, 7.8, 23, 2.9
+PH, 8, Hotspot, 256, 256, 100, 759, 996, 94.4, 741, 1.4
+PH, 8, Complement, 256, 256, 100, 764, 989, 10.4, 63, 4.0
+PH, 8, Transpose, 256, 256, 100, 772, 937, 12.1, 31, 2.2
+PH, 8, BitReversal, 256, 256, 100, 759, 996, 22.1, 58, 3.1
+PH, 16, Exhaustive, 256, 256, 100, 759, 996, 8.8, 32, 2.9
+PH, 16, Flood, 256, 256, 100, 759, 996, 8.8, 32, 2.9
+PH, 16, Hotspot, 256, 256, 100, 759, 996, 94.0, 741, 1.4
+PH, 16, Complement, 256, 256, 100, 1771, 197, 42.8, 148, 4.0
+PH, 16, Transpose, 256, 256, 100, 763, 969, 12.4, 34, 2.3
+PH, 16, BitReversal, 256, 256, 100, 759, 996, 22.4, 122, 2.9
