@@ -1,6 +1,7 @@
 # Ignore everything outside design/
 /*
 !.gitignore
+!/README.md
 !/design/
 
 # Modelsim generated
